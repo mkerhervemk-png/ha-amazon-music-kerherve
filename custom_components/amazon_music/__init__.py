@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 from typing import Any
 
 import aiohttp
@@ -17,12 +19,14 @@ from homeassistant.exceptions import (
 )
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers.event import async_track_time_interval
 
 from .api import AmazonMusicApi, AmazonMusicAuthError, AmazonMusicError
 from .coordinator import AmazonMusicCoordinator
 from .const import (
     CONF_COOKIES,
     DOMAIN,
+    KEEPALIVE_SECONDS,
     LIKE_STATES,
     SEARCH_TYPES,
     SERVICE_ADD_TRACK,
@@ -38,6 +42,8 @@ from .const import (
     SERVICE_SEARCH_CATALOG,
     SERVICE_SET_TRACK_LIKE,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SELECT, Platform.SENSOR]
 
@@ -126,7 +132,15 @@ READ_ONLY = {
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Crée le client à partir des cookies saisis dans la configuration."""
     session = async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar())
-    api = AmazonMusicApi(session, entry.data[CONF_COOKIES])
+
+    def save_cookies(cookies: str) -> None:
+        """Enregistre les cookies renouvelés : ils survivent à un redémarrage."""
+        if entry.data.get(CONF_COOKIES) != cookies:
+            hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_COOKIES: cookies}
+            )
+
+    api = AmazonMusicApi(session, entry.data[CONF_COOKIES], save_cookies)
     try:
         await api.async_refresh_config()
     except AmazonMusicAuthError as err:
@@ -137,6 +151,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         raise ConfigEntryNotReady(str(err)) from err
     coordinator = AmazonMusicCoordinator(hass, entry, api)
     await coordinator.async_config_entry_first_refresh()
+
+    async def keepalive(_now=None) -> None:
+        """Garde la session vivante entre deux relectures des entités."""
+        try:
+            await api.async_keepalive()
+        except AmazonMusicAuthError:
+            # La relecture complète lèvera la demande de reconnexion.
+            _LOGGER.warning("Session Amazon Music refusée pendant le maintien")
+            await coordinator.async_request_refresh()
+        except AmazonMusicError as err:
+            _LOGGER.debug("Maintien de session Amazon Music échoué : %s", err)
+
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass, keepalive, timedelta(seconds=KEEPALIVE_SECONDS)
+        )
+    )
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = {
         "api": api,
         "coordinator": coordinator,

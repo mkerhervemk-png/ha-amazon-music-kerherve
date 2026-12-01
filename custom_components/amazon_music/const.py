@@ -10,6 +10,9 @@ WEB_URL = "https://music.amazon.fr/"
 CONFIG_URL = "https://music.amazon.fr/config.json"
 # Durée de réutilisation des jetons CSRF avant de les redemander.
 CSRF_MAX_AGE = 1800
+# Maintien de session : relecture légère de config.json (secondes). Récupère
+# les cookies qu'Amazon fait tourner avant qu'ils ne soient périmés.
+KEEPALIVE_SECONDS = 240
 
 # Identifiant public de l'application web (visible dans les requêtes du navigateur).
 API_KEY = "amzn1.application.4ff5579ca2e3407aba989a1f5dbdaf69"
