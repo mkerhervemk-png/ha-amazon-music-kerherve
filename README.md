@@ -1,7 +1,7 @@
 # Amazon Music pour Home Assistant (non officiel)
 
 Intégration personnalisée qui réutilise la session de **music.amazon.fr**.
-Version 0.6.0 : entités, lecture, écriture et lancement sur Alexa. Procédure de test : voir `TESTING.md`.
+Version 0.7.0 : entités, lecture, écriture et lancement sur Alexa. Procédure de test : voir `TESTING.md`.
 
 > ⚠️ Non officielle. Amazon ne fournit pas d'API publique pour Amazon Music (la Web API est en bêta fermée).
 > Cette intégration rejoue les requêtes internes du site. Elle peut cesser de fonctionner à chaque mise à jour du site, et son usage n'est pas prévu par les conditions d'Amazon.
@@ -32,6 +32,10 @@ Lecture sur enceinte :
 - `play_on_alexa` : transmet une demande à Alexa Media Player (`media_player.play_media`, type `AMAZON_MUSIC`). Alexa cherche par nom : le résultat dépend de sa compréhension du titre.
 
 ## Session expirée
+Depuis la version 0.7.0, les cookies qu'Amazon renouvelle (Set-Cookie, notamment `session-token`) sont repris automatiquement et enregistrés dans la configuration, et la session est entretenue toutes les 4 minutes. Avant, la ligne collée restait figée et devenait périmée au bout de quelques minutes.
+
+Conseil : copier la ligne `cookie` depuis une **fenêtre de navigation privée**, puis fermer cette fenêtre **sans se déconnecter**. Ainsi le navigateur ne fait plus tourner la même session que Home Assistant.
+
 Quand Amazon refuse la session, Home Assistant affiche une demande de reconnexion : recoller la ligne `cookie`. On peut aussi le faire à tout moment par « Reconfigurer ».
 
 ## Ce qui n'est pas fait
@@ -47,11 +51,12 @@ Quand Amazon refuse la session, Home Assistant affiche une demande de reconnexio
 ## Récupérer les cookies
 Depuis la version 0.4.0, un seul champ est demandé : la ligne `cookie` de la session.
 
-1. Ouvrir `music.amazon.fr` dans le navigateur, connecté au compte.
+1. Ouvrir `music.amazon.fr` dans une fenêtre de navigation privée et se connecter.
 2. F12, onglet **Réseau**, recharger la page.
 3. Cliquer sur la requête `config.json` (ou une requête `gql`).
 4. Dans **En-têtes de requête**, copier toute la valeur de la ligne `cookie`.
 5. La coller dans le champ de l'intégration.
+6. Fermer la fenêtre privée sans cliquer sur « Déconnexion » (la déconnexion invaliderait la session).
 
 Les jetons CSRF, l'appareil et la session sont lus automatiquement sur `config.json` et renouvelés par le composant.
 
