@@ -1,7 +1,6 @@
 # Procédure de test dans Home Assistant
 
-Objectif : vérifier les services (voir README), sur ton instance, avec ta session.
-Aucune écriture (playlist, « j'aime ») n'est présente dans cette version.
+Cette procédure utilise les actions de lecture de la version 0.7.0. Les actions qui modifient une playlist ou un avis sont listées dans le [README](README.md).
 
 ## 0. Sauvegarde
 Paramètres → Système → Sauvegardes → « Sauvegarder maintenant ».
@@ -19,17 +18,17 @@ Coller la ligne `cookie` complète (récupération décrite dans le README, sect
 
 Résultats attendus :
 - L'intégration se crée sans erreur.
-- Si « Cookies ou en-têtes CSRF refusés » : recopiez les deux cookies et les trois en-têtes depuis une même requête gql récente.
+- Si les cookies sont refusés, reconnecte-toi sur `music.amazon.fr` puis recopie la ligne `cookie` complète d’une requête récente dans l’intégration.
 - Si « Connexion impossible » : vérifier l'accès réseau de HA vers `gql.music.amazon.fr`.
 
 ## 4. Tester les services
-Outils de développement → Actions. Activer « Afficher la réponse ». Pour chaque service ci-dessous, cliquer sur « Exécuter l'action ».
+Outils de développement → Actions. Activer « Afficher la réponse ». Commence par `list_playlists` et `search` pour obtenir les identifiants à réutiliser dans les autres actions.
 
 | Service | Données | Attendu |
 |---|---|---|
-| `amazon_music.get_track` | `track_id: B0GWPYXQHB` | `title: New Religion`, album et pochette |
-| `amazon_music.list_playlists` | `limit: 10` | liste de playlists, dont « Mes Likes » |
-| `amazon_music.get_playlist_tracks` | `playlist_id: b7048fc052e14b6ebb6d14198e191c62`, `limit: 5` | 5 titres de « Mes Likes » |
+| `amazon_music.get_track` | `track_id` obtenu dans les résultats de recherche | titre, artistes, album et pochette selon le résultat |
+| `amazon_music.list_playlists` | `limit: 10` | jusqu’à 10 playlists du compte |
+| `amazon_music.get_playlist_tracks` | `playlist_id` obtenu dans la réponse précédente, `limit: 5` | jusqu’à 5 titres de la playlist choisie |
 | `amazon_music.search` | `query: bach` | artistes, playlists et titres |
 
 Les services ne modifient rien : ils se lisent seulement.
