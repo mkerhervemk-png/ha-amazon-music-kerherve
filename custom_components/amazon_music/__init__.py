@@ -23,6 +23,7 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from .api import AmazonMusicApi, AmazonMusicAuthError, AmazonMusicError
 from .coordinator import AmazonMusicCoordinator
+from .session_state import SessionPersistence
 from .const import (
     CONF_COOKIES,
     DOMAIN,
@@ -133,14 +134,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Crée le client à partir des cookies saisis dans la configuration."""
     session = async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar())
 
-    def save_cookies(cookies: str) -> None:
-        """Enregistre les cookies renouvelés : ils survivent à un redémarrage."""
-        if entry.data.get(CONF_COOKIES) != cookies:
-            hass.config_entries.async_update_entry(
-                entry, data={**entry.data, CONF_COOKIES: cookies}
-            )
-
-    api = AmazonMusicApi(session, entry.data[CONF_COOKIES], save_cookies)
+    initial_cookies = entry.data[CONF_COOKIES]
+    save_cookies = SessionPersistence(
+        initial_cookies,
+        lambda: entry.data.get(CONF_COOKIES),
+        lambda cookies: hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_COOKIES: cookies}
+        ),
+    )
+    api = AmazonMusicApi(
+        session, initial_cookies, save_cookies,
+        expected_customer_id=entry.unique_id,
+    )
     try:
         await api.async_refresh_config()
     except AmazonMusicAuthError as err:
