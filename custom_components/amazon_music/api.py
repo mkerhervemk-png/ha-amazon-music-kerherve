@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Callable
 from typing import Any
 
 import aiohttp
@@ -39,6 +40,10 @@ USER_AGENT = (
 )
 
 
+# Cookies d'authentification jamais retirés sur simple demande de suppression.
+_SESSION_COOKIES = ("session-token", "at-acbfr", "sess-at-acbfr", "x-acbfr")
+
+
 class AmazonMusicError(Exception):
     """Erreur générique du client."""
 
@@ -55,22 +60,106 @@ def clean_cookies(raw: str) -> str:
     return value
 
 
+def parse_cookies(line: str) -> dict[str, str]:
+    """Transforme « a=1; b=2 » en dictionnaire ordonné (valeurs avec « = » gardées)."""
+    jar: dict[str, str] = {}
+    for part in clean_cookies(line).split(";"):
+        name, sep, value = part.strip().partition("=")
+        if sep and name:
+            jar[name.strip()] = value.strip()
+    return jar
+
+
+def format_cookies(jar: dict[str, str]) -> str:
+    return "; ".join(f"{k}={v}" for k, v in jar.items())
+
+
+def _set_cookie_updates(resp: aiohttp.ClientResponse) -> dict[str, str | None]:
+    """Lit les en-têtes Set-Cookie (réponse et redirections).
+
+    Renvoie {nom: nouvelle valeur} ou {nom: None} pour un cookie supprimé.
+    """
+    updates: dict[str, str | None] = {}
+    for r in (*resp.history, resp):
+        for header in r.headers.getall("Set-Cookie", []):
+            first, *attrs = header.split(";")
+            name, sep, value = first.strip().partition("=")
+            if not sep or not name:
+                continue
+            value = value.strip()
+            expired = any(
+                a.strip().lower().replace(" ", "") in ("max-age=0", "max-age=-1")
+                for a in attrs
+            ) or any(
+                a.strip().lower().startswith("expires=") and "1970" in a
+                for a in attrs
+            )
+            if expired or value in ("", '""', "delete"):
+                updates[name.strip()] = None
+            else:
+                updates[name.strip()] = value
+    return updates
+
+
 class AmazonMusicApi:
     """Client qui rejoue les requêtes du site web avec les cookies de l'utilisateur.
 
     Les jetons CSRF, l'appareil et la session sont lus sur config.json puis
     renouvelés automatiquement : seuls les cookies sont à fournir.
+
+    Amazon fait tourner certains cookies (notamment session-token) à chaque
+    réponse via Set-Cookie. Ils sont repris ici, comme le ferait le navigateur,
+    sinon la ligne collée devient périmée au bout de quelques minutes.
     """
 
-    def __init__(self, session: aiohttp.ClientSession, cookies: str) -> None:
+    def __init__(
+        self,
+        session: aiohttp.ClientSession,
+        cookies: str,
+        on_cookies_changed: Callable[[str], None] | None = None,
+    ) -> None:
         self._session = session
-        self._cookies = clean_cookies(cookies)
+        self._jar = parse_cookies(cookies)
+        self._cookies = format_cookies(self._jar)
+        self._on_cookies_changed = on_cookies_changed
         self._config: dict[str, Any] = {}
         self._config_time = 0.0
 
     @property
     def customer_id(self) -> str | None:
         return self._config.get("customerId")
+
+    @property
+    def cookies(self) -> str:
+        """Ligne de cookies à jour (à enregistrer dans la configuration)."""
+        return self._cookies
+
+    def _absorb(self, resp: aiohttp.ClientResponse) -> None:
+        """Applique les Set-Cookie reçus à la ligne de cookies envoyée."""
+        updates = _set_cookie_updates(resp)
+        if not updates:
+            return
+        changed = False
+        for name, value in updates.items():
+            if value is None:
+                # On ne retire que les cookies connus ; Amazon en efface parfois
+                # de secondaires sans que la session soit perdue.
+                if name in self._jar and name not in _SESSION_COOKIES:
+                    del self._jar[name]
+                    changed = True
+            elif self._jar.get(name) != value:
+                self._jar[name] = value
+                changed = True
+        if not changed:
+            return
+        self._cookies = format_cookies(self._jar)
+        _LOGGER.debug("Cookies Amazon Music renouvelés : %s", ", ".join(updates))
+        if self._on_cookies_changed:
+            self._on_cookies_changed(self._cookies)
+
+    async def async_keepalive(self) -> None:
+        """Maintient la session ouverte et récupère les cookies renouvelés."""
+        await self.async_refresh_config()
 
     async def async_refresh_config(self) -> dict[str, Any]:
         """Lit config.json : vérifie que le compte est reconnu et récupère le CSRF."""
@@ -86,6 +175,7 @@ class AmazonMusicApi:
             async with self._session.post(
                 CONFIG_URL, headers=headers, data="{}"
             ) as resp:
+                self._absorb(resp)
                 if resp.status in (401, 403):
                     raise AmazonMusicAuthError("Cookies refusés par Amazon Music")
                 if resp.status != 200:
@@ -148,6 +238,7 @@ class AmazonMusicApi:
                 async with self._session.post(
                     GQL_URL, headers=self._headers(), data=body
                 ) as resp:
+                    self._absorb(resp)
                     status = resp.status
                     if status == 200:
                         payload = await resp.json(content_type=None)

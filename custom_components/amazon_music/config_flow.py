@@ -47,7 +47,8 @@ class AmazonMusicConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return cookies, None, "invalid_auth"
         except AmazonMusicError:
             return cookies, None, "cannot_connect"
-        return cookies, api.customer_id, None
+        # La vérification a pu faire tourner des cookies : on garde la version à jour.
+        return api.cookies, api.customer_id, None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
