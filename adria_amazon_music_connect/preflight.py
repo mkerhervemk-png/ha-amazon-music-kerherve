@@ -80,7 +80,14 @@ async def probe() -> str:
                             args=["--disable-dev-shm-usage", "--disable-background-networking",
                                   "--disk-cache-size=16777216", "--renderer-process-limit=2"],
                         )
-                    except Exception:
+                    except Exception as error:
+                        # Synthetic probe only: classify error without dumping potentially sensitive
+                        # browser command lines or tracebacks into app logs.
+                        reason = str(error).lower()
+                        if any(marker in reason for marker in ("operation not permitted", "no usable sandbox",
+                                                               "failed to move to new namespace",
+                                                               "failed to unshare", "namespace sandbox")):
+                            return "CHROMIUM_SANDBOX_BLOCKED_BY_RUNTIME"
                         return "CHROMIUM_SANDBOX_LAUNCH_FAILED"
                     try:
                         page = context.pages[0] if context.pages else await context.new_page()
