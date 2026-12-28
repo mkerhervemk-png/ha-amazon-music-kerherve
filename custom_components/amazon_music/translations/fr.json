@@ -2,36 +2,49 @@
   "config": {
     "step": {
       "user": {
-        "title": "Amazon Music",
-        "description": "Collez la ligne « cookie » d'une requête de music.amazon.fr (outils de développement, onglet Réseau, requête config.json ou gql, en-têtes de requête). Les jetons CSRF sont récupérés automatiquement.",
+        "title": "Connexion Amazon Music",
+        "description": "Cookies : connexion existante. Navigateur (expérimental, lecture seule) : connectez-vous sur le navigateur local dédié, puis renseignez l'origine HTTPS, le jeton d'appairage et l'empreinte SHA-256 du certificat. Pour un appairage existant, laissez les trois champs vides pour le réutiliser.",
         "data": {
-          "cookies": "Cookies Amazon (ligne cookie complète)"
+          "cookies": "Cookies Amazon (ligne cookie complète)",
+          "auth_mode": "Mode de connexion",
+          "bridge_url": "Adresse HTTPS du compagnon local",
+          "bridge_token": "Jeton d'appairage (pas un identifiant Amazon)",
+          "bridge_fingerprint": "Empreinte SHA-256 du certificat TLS"
         }
       },
       "reauth_confirm": {
-        "title": "Session Amazon Music expirée",
-        "description": "Collez la ligne « cookie » d'une requête de music.amazon.fr (outils de développement, onglet Réseau, requête config.json ou gql, en-têtes de requête). Les jetons CSRF sont récupérés automatiquement.",
+        "title": "Connexion Amazon Music",
+        "description": "Cookies : connexion existante. Navigateur (expérimental, lecture seule) : connectez-vous sur le navigateur local dédié, puis renseignez l'origine HTTPS, le jeton d'appairage et l'empreinte SHA-256 du certificat. Pour un appairage existant, laissez les trois champs vides pour le réutiliser.",
         "data": {
-          "cookies": "Cookies Amazon (ligne cookie complète)"
+          "cookies": "Cookies Amazon (ligne cookie complète)",
+          "auth_mode": "Mode de connexion",
+          "bridge_url": "Adresse HTTPS du compagnon local",
+          "bridge_token": "Jeton d'appairage (pas un identifiant Amazon)",
+          "bridge_fingerprint": "Empreinte SHA-256 du certificat TLS"
         }
       },
       "reconfigure": {
-        "title": "Remplacer les cookies Amazon Music",
-        "description": "Collez la ligne « cookie » d'une requête de music.amazon.fr (outils de développement, onglet Réseau, requête config.json ou gql, en-têtes de requête). Les jetons CSRF sont récupérés automatiquement.",
+        "title": "Connexion Amazon Music",
+        "description": "Cookies : connexion existante. Navigateur (expérimental, lecture seule) : connectez-vous sur le navigateur local dédié, puis renseignez l'origine HTTPS, le jeton d'appairage et l'empreinte SHA-256 du certificat. Pour un appairage existant, laissez les trois champs vides pour le réutiliser.",
         "data": {
-          "cookies": "Cookies Amazon (ligne cookie complète)"
+          "cookies": "Cookies Amazon (ligne cookie complète)",
+          "auth_mode": "Mode de connexion",
+          "bridge_url": "Adresse HTTPS du compagnon local",
+          "bridge_token": "Jeton d'appairage (pas un identifiant Amazon)",
+          "bridge_fingerprint": "Empreinte SHA-256 du certificat TLS"
         }
       }
     },
     "error": {
       "invalid_auth": "Compte non reconnu : cookies incomplets ou session Amazon expirée.",
       "cannot_connect": "Connexion à Amazon Music impossible.",
-      "wrong_account": "Ces cookies appartiennent à un autre compte Amazon."
+      "wrong_account": "Ces cookies appartiennent à un autre compte Amazon.",
+      "bridge_config": "Appairage HTTPS incomplet ou invalide."
     },
     "abort": {
       "already_configured": "Ce compte est déjà configuré.",
-      "reauth_successful": "Cookies remplacés, intégration rechargée.",
-      "reconfigure_successful": "Cookies remplacés, intégration rechargée."
+      "reauth_successful": "Connexion mise à jour, intégration rechargée.",
+      "reconfigure_successful": "Connexion mise à jour, intégration rechargée."
     }
   }
 }

@@ -22,6 +22,10 @@ from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 
 from .api import AmazonMusicApi, AmazonMusicAuthError, AmazonMusicError
+from .browser_bridge import (
+    BrowserBridgeClient, CONF_AUTH_MODE, CONF_BRIDGE_URL, CONF_BRIDGE_TOKEN,
+    CONF_BRIDGE_FINGERPRINT, MODE_BROWSER,
+)
 from .coordinator import AmazonMusicCoordinator
 from .session_state import SessionPersistence
 from .const import (
@@ -134,23 +138,35 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Crée le client à partir des cookies saisis dans la configuration."""
     session = async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar())
 
-    initial_cookies = entry.data[CONF_COOKIES]
-    save_cookies = SessionPersistence(
-        initial_cookies,
-        lambda: entry.data.get(CONF_COOKIES),
-        lambda cookies: hass.config_entries.async_update_entry(
-            entry, data={**entry.data, CONF_COOKIES: cookies}
-        ),
-    )
-    api = AmazonMusicApi(
-        session, initial_cookies, save_cookies,
-        expected_customer_id=entry.unique_id,
-    )
+    if entry.data.get(CONF_AUTH_MODE) == MODE_BROWSER:
+        try:
+            api = BrowserBridgeClient(
+                session,
+                entry.data[CONF_BRIDGE_URL],
+                entry.data[CONF_BRIDGE_TOKEN],
+                entry.data[CONF_BRIDGE_FINGERPRINT],
+                expected_customer_id=entry.unique_id,
+            )
+        except (ValueError, KeyError) as err:
+            raise ConfigEntryAuthFailed("Appairage du navigateur invalide") from err
+    else:
+        initial_cookies = entry.data[CONF_COOKIES]
+        save_cookies = SessionPersistence(
+            initial_cookies,
+            lambda: entry.data.get(CONF_COOKIES),
+            lambda cookies: hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_COOKIES: cookies}
+            ),
+        )
+        api = AmazonMusicApi(
+            session, initial_cookies, save_cookies,
+            expected_customer_id=entry.unique_id,
+        )
     try:
         await api.async_refresh_config()
     except AmazonMusicAuthError as err:
         raise ConfigEntryAuthFailed(
-            "Session Amazon Music expirée : recollez les cookies"
+            "Session Amazon Music expirée : suivez la demande de reconnexion"
         ) from err
     except AmazonMusicError as err:
         raise ConfigEntryNotReady(str(err)) from err
@@ -243,10 +259,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             try:
                 result = await handlers[name](dict(call.data))
             except AmazonMusicAuthError as err:
-                # Propose à l'utilisateur de recoller ses cookies.
+                # Propose le parcours de reconnexion adapté au mode.
                 entry.async_start_reauth(hass)
                 raise HomeAssistantError(
-                    "Session Amazon Music expirée : recollez les cookies "
+                    "Session Amazon Music expirée : suivez la demande de reconnexion "
                     "(Paramètres → Appareils et services)"
                 ) from err
             except AmazonMusicError as err:

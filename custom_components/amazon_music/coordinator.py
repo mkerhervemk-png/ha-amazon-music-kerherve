@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import AmazonMusicApi, AmazonMusicAuthError, AmazonMusicError
 from .const import DOMAIN, SCAN_INTERVAL_MINUTES
+from .browser_bridge import BrowserBridgeClient
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ class AmazonMusicCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Lit playlists, playlists suivies et dernier titre aimé."""
 
     def __init__(
-        self, hass: HomeAssistant, entry: ConfigEntry, api: AmazonMusicApi
+        self, hass: HomeAssistant, entry: ConfigEntry, api: AmazonMusicApi | BrowserBridgeClient
     ) -> None:
         super().__init__(
             hass,
@@ -78,7 +79,7 @@ class AmazonMusicCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return data
         except AmazonMusicAuthError as err:
             raise ConfigEntryAuthFailed(
-                "Session Amazon Music expirée : recollez les cookies"
+                "Session Amazon Music expirée : suivez la demande de reconnexion"
             ) from err
         except AmazonMusicError as err:
             raise UpdateFailed(str(err)) from err
