@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
 from collections.abc import Callable
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import aiohttp
@@ -40,8 +43,7 @@ USER_AGENT = (
 )
 
 
-# Cookies d'authentification jamais retirés sur simple demande de suppression.
-_SESSION_COOKIES = ("session-token", "at-acbfr", "sess-at-acbfr", "x-acbfr")
+_REQUEST_TIMEOUT = aiohttp.ClientTimeout(total=30)
 
 
 class AmazonMusicError(Exception):
@@ -75,29 +77,38 @@ def format_cookies(jar: dict[str, str]) -> str:
 
 
 def _set_cookie_updates(resp: aiohttp.ClientResponse) -> dict[str, str | None]:
-    """Lit les en-têtes Set-Cookie (réponse et redirections).
+    """Applique les expirations transmises par Amazon, y compris les révocations.
 
-    Renvoie {nom: nouvelle valeur} ou {nom: None} pour un cookie supprimé.
+    Les redirections ne sont pas suivies : aucun cookie ne doit être envoyé à
+    une destination inattendue. Max-Age prime sur Expires.
     """
     updates: dict[str, str | None] = {}
-    for r in (*resp.history, resp):
-        for header in r.headers.getall("Set-Cookie", []):
-            first, *attrs = header.split(";")
-            name, sep, value = first.strip().partition("=")
-            if not sep or not name:
-                continue
-            value = value.strip()
-            expired = any(
-                a.strip().lower().replace(" ", "") in ("max-age=0", "max-age=-1")
-                for a in attrs
-            ) or any(
-                a.strip().lower().startswith("expires=") and "1970" in a
-                for a in attrs
-            )
-            if expired or value in ("", '""', "delete"):
-                updates[name.strip()] = None
-            else:
-                updates[name.strip()] = value
+    for header in resp.headers.getall("Set-Cookie", []):
+        first, *attrs = header.split(";")
+        name, sep, value = first.strip().partition("=")
+        if not sep or not name:
+            continue
+        attributes = {}
+        for attr in attrs:
+            key, _, val = attr.strip().partition("=")
+            attributes[key.lower()] = val.strip()
+        expired = False
+        max_age = attributes.get("max-age")
+        try:
+            if max_age is None:
+                raise ValueError
+            expired = int(max_age) <= 0
+        except ValueError:
+            if attributes.get("expires"):
+                try:
+                    expiry = parsedate_to_datetime(attributes["expires"])
+                    if expiry.tzinfo is None:
+                        expiry = expiry.replace(tzinfo=timezone.utc)
+                    expired = expiry <= datetime.now(timezone.utc)
+                except (ValueError, TypeError, OverflowError):
+                    pass
+        value = value.strip()
+        updates[name.strip()] = None if expired or value in ("", '""', "delete") else value
     return updates
 
 
@@ -117,6 +128,8 @@ class AmazonMusicApi:
         session: aiohttp.ClientSession,
         cookies: str,
         on_cookies_changed: Callable[[str], None] | None = None,
+        *,
+        expected_customer_id: str | None = None,
     ) -> None:
         self._session = session
         self._jar = parse_cookies(cookies)
@@ -124,6 +137,8 @@ class AmazonMusicApi:
         self._on_cookies_changed = on_cookies_changed
         self._config: dict[str, Any] = {}
         self._config_time = 0.0
+        self._request_lock = asyncio.Lock()
+        self._expected_customer_id = expected_customer_id
 
     @property
     def customer_id(self) -> str | None:
@@ -142,9 +157,8 @@ class AmazonMusicApi:
         changed = False
         for name, value in updates.items():
             if value is None:
-                # On ne retire que les cookies connus ; Amazon en efface parfois
-                # de secondaires sans que la session soit perdue.
-                if name in self._jar and name not in _SESSION_COOKIES:
+                # Une suppression explicite ne doit jamais être contournée.
+                if name in self._jar:
                     del self._jar[name]
                     changed = True
             elif self._jar.get(name) != value:
@@ -153,7 +167,7 @@ class AmazonMusicApi:
         if not changed:
             return
         self._cookies = format_cookies(self._jar)
-        _LOGGER.debug("Cookies Amazon Music renouvelés : %s", ", ".join(updates))
+        _LOGGER.debug("Session Amazon Music actualisée (%d cookie(s))", len(updates))
         if self._on_cookies_changed:
             self._on_cookies_changed(self._cookies)
 
@@ -162,7 +176,11 @@ class AmazonMusicApi:
         await self.async_refresh_config()
 
     async def async_refresh_config(self) -> dict[str, Any]:
-        """Lit config.json : vérifie que le compte est reconnu et récupère le CSRF."""
+        """Une seule requête de renouvellement ou API à la fois."""
+        async with self._request_lock:
+            return await self._refresh_config_locked()
+
+    async def _refresh_config_locked(self) -> dict[str, Any]:
         headers = {
             "accept": "application/json",
             "content-type": "application/json",
@@ -173,33 +191,44 @@ class AmazonMusicApi:
         }
         try:
             async with self._session.post(
-                CONFIG_URL, headers=headers, data="{}"
+                CONFIG_URL, headers=headers, data="{}",
+                allow_redirects=False, timeout=_REQUEST_TIMEOUT,
             ) as resp:
-                self._absorb(resp)
                 if resp.status in (401, 403):
+                    self._absorb(resp)
+                    self._config = {}
                     raise AmazonMusicAuthError("Cookies refusés par Amazon Music")
+                if 300 <= resp.status < 400:
+                    self._config = {}
+                    raise AmazonMusicAuthError("Redirection de connexion Amazon Music")
                 if resp.status != 200:
                     raise AmazonMusicError(f"HTTP {resp.status} sur config.json")
                 config = await resp.json(content_type=None)
-        except aiohttp.ClientError as err:
-            raise AmazonMusicError(f"Lecture de config.json échouée : {err}") from err
+                if not isinstance(config, dict) or not config.get("customerId"):
+                    self._config = {}
+                    raise AmazonMusicAuthError("Compte non reconnu ou session expirée")
+                customer = str(config["customerId"])
+                if self._expected_customer_id and customer != self._expected_customer_id:
+                    self._config = {}
+                    raise AmazonMusicAuthError("Compte Amazon Music différent")
+                csrf = config.get("csrf")
+                if not isinstance(csrf, dict) or not all(csrf.get(k) for k in ("token", "rnd", "ts")):
+                    raise AmazonMusicError("config.json ne contient pas les jetons CSRF")
+                # Ne persiste aucun nouveau cookie avant d'avoir vérifié le compte.
+                self._absorb(resp)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise AmazonMusicError("Lecture de config.json interrompue") from err
         except ValueError as err:
             raise AmazonMusicError("Réponse config.json illisible") from err
 
-        csrf = config.get("csrf") if isinstance(config, dict) else None
-        if not isinstance(config, dict) or not config.get("customerId"):
-            raise AmazonMusicAuthError(
-                "Compte non reconnu : cookies incomplets ou session expirée"
-            )
-        if not csrf or not all(csrf.get(k) for k in ("token", "rnd", "ts")):
-            raise AmazonMusicError("config.json ne contient pas les jetons CSRF")
+        self._expected_customer_id = customer
         self._config = config
         self._config_time = time.monotonic()
         return config
 
-    async def _ensure_config(self) -> None:
+    async def _ensure_config_locked(self) -> None:
         if not self._config or time.monotonic() - self._config_time > CSRF_MAX_AGE:
-            await self.async_refresh_config()
+            await self._refresh_config_locked()
 
     def _headers(self) -> dict[str, str]:
         cfg = self._config
@@ -228,36 +257,60 @@ class AmazonMusicApi:
     async def _gql(
         self, operation: str, query: str, variables: dict[str, Any]
     ) -> dict[str, Any]:
+        # Le verrou couvre aussi le choix des en-têtes et la rotation de session :
+        # une réponse tardive ne peut pas écraser le cookie d'une requête plus récente.
+        async with self._request_lock:
+            return await self._gql_locked(operation, query, variables)
+
+    async def _gql_locked(
+        self, operation: str, query: str, variables: dict[str, Any]
+    ) -> dict[str, Any]:
         body = json.dumps(
             {"operationName": operation, "variables": variables, "query": query}
         )
-        await self._ensure_config()
+        await self._ensure_config_locked()
+        is_read = query.lstrip().startswith("query ")
         payload: dict[str, Any] = {}
         for attempt in (1, 2):
             try:
                 async with self._session.post(
-                    GQL_URL, headers=self._headers(), data=body
+                    GQL_URL, headers=self._headers(), data=body,
+                    allow_redirects=False, timeout=_REQUEST_TIMEOUT,
                 ) as resp:
-                    self._absorb(resp)
                     status = resp.status
                     if status == 200:
+                        self._absorb(resp)
                         payload = await resp.json(content_type=None)
-            except aiohttp.ClientError as err:
-                raise AmazonMusicError(f"Requête {operation} échouée : {err}") from err
+                    elif status in (401, 403):
+                        self._absorb(resp)
+            except (aiohttp.ClientError, TimeoutError) as err:
+                raise AmazonMusicError(f"Requête {operation} interrompue") from err
+            except ValueError as err:
+                raise AmazonMusicError(f"Réponse {operation} illisible") from err
             if status in (401, 403):
-                if attempt == 1:
-                    # Jetons CSRF périmés : on les redemande une fois.
-                    await self.async_refresh_config()
+                self._config = {}
+                if attempt == 1 and is_read:
+                    await self._refresh_config_locked()
                     continue
+                # Ne jamais rejouer automatiquement une mutation : son résultat
+                # peut être incertain, même en cas d'erreur d'authentification.
                 raise AmazonMusicAuthError("Session Amazon Music refusée")
+            if 300 <= status < 400:
+                self._config = {}
+                raise AmazonMusicAuthError("Redirection de connexion Amazon Music")
             if status != 200:
                 raise AmazonMusicError(f"HTTP {status} sur {operation}")
             break
 
-        if "errors" in payload:
-            messages = " ; ".join(e.get("message", "?") for e in payload["errors"])
-            raise AmazonMusicError(f"Erreur GraphQL : {messages}")
-        return payload.get("data") or {}
+        if not isinstance(payload, dict):
+            raise AmazonMusicError(f"Réponse {operation} invalide")
+        if payload.get("errors"):
+            # Ne jamais recopier le contenu de la réponse (données de compte).
+            raise AmazonMusicError(f"Erreur GraphQL sur {operation}")
+        data = payload.get("data") or {}
+        if not isinstance(data, dict):
+            raise AmazonMusicError(f"Données {operation} invalides")
+        return data
 
     @staticmethod
     def _artists(node: dict[str, Any]) -> list[str]:

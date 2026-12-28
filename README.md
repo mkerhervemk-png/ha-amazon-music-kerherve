@@ -1,7 +1,7 @@
 # Amazon Music pour Home Assistant (non officiel)
 
 Intégration personnalisée qui réutilise la session de **music.amazon.fr**.
-Version 0.7.0 : entités, lecture, écriture et lancement sur Alexa. Voir la [procédure de test en lecture seule](TESTING.md).
+Version 0.7.1 : entités, lecture, écriture et lancement sur Alexa. Voir la [procédure de test en lecture seule](TESTING.md).
 
 > ⚠️ Non officielle. Amazon ne fournit pas d'API publique pour Amazon Music (la Web API est en bêta fermée).
 > Cette intégration rejoue les requêtes internes du site. Elle peut cesser de fonctionner à chaque mise à jour du site, et son usage n'est pas prévu par les conditions d'Amazon.
@@ -33,6 +33,8 @@ Lecture sur enceinte :
 
 ## Session expirée
 Depuis la version 0.7.0, les cookies qu'Amazon renouvelle (Set-Cookie, notamment `session-token`) sont repris automatiquement et enregistrés dans la configuration, et la session est entretenue toutes les 4 minutes. Avant, la ligne collée restait figée et devenait périmée au bout de quelques minutes.
+
+En 0.7.1, le maintien de session et les requêtes ne se chevauchent plus ; un ancien client ne peut pas écraser une session reconfigurée. Les redirections sont refusées et les expirations explicites respectées. Cela limite les reconnexions évitables, mais ne renouvelle pas une session révoquée par Amazon.
 
 Conseil : copier la ligne `cookie` depuis une **fenêtre de navigation privée**, puis fermer cette fenêtre **sans se déconnecter**. Ainsi le navigateur ne fait plus tourner la même session que Home Assistant.
 

@@ -1,6 +1,9 @@
 # Procédure de test dans Home Assistant
 
-Cette procédure concerne la version 0.7.0. Les vérifications ordinaires (parties 3 et 4) n'altèrent ni playlists ni avis. La mise en service et le renouvellement des cookies peuvent toutefois actualiser la configuration locale de Home Assistant. Les essais d'écriture (parties 5 et 6) et de lecture sur enceinte sont hors procédure par défaut. Voir aussi le [README](README.md).
+Cette procédure concerne la version 0.7.1. Les vérifications ordinaires (parties 3 et 4) n'altèrent ni playlists ni avis. La mise en service et le renouvellement des cookies peuvent toutefois actualiser la configuration locale de Home Assistant. Les essais d'écriture (parties 5 et 6) et de lecture sur enceinte sont hors procédure par défaut. Voir aussi le [README](README.md).
+
+## Contrôles hors connexion avant installation
+Le workflow Session regression tests exécute les tests Python avec des réponses fictives, sans compte Amazon et sans écriture sur le compte. En local : `python -m unittest discover -s tests -v` après installation d'aiohttp. Un résultat vert ne prouve pas la durée réelle d'une session Amazon.
 
 ## 0. Sauvegarde
 Paramètres → Système → Sauvegardes → « Sauvegarder maintenant ». Conserver une sauvegarde de la configuration et de la version précédente du composant avant toute mise à jour. Protéger la sauvegarde : elle peut contenir des cookies de session.
