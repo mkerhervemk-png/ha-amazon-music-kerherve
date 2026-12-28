@@ -24,7 +24,40 @@ Une reconnexion occasionnelle sur la page Amazon peut rester nécessaire.
 Aucune opération automatique ne doit contourner une MFA, une révocation ou une
 protection Amazon. OAuth officiel reste la cible quand les scopes sont autorisés.
 
-## Préparer le test sur un poste Linux (non encore installé)
+## Démarrage simplifié (non encore installé)
+
+Sur MINI ADRIA, récupérer le clone de la branche expérimentale et inspecter
+le script avant de l'exécuter. Python 3.10+ et l'accès réseau aux dépendances
+sont nécessaires. Linux est la plateforme CI ; Windows est prévu par le script
+mais n'a pas encore été testé sur une machine réelle.
+
+```bash
+git clone --branch experiment/browser-signin-v0.8.0rc1 https://github.com/mkerhervemk-png/ha-amazon-music-kerherve.git
+cd ha-amazon-music-kerherve
+python3 experiments/launch_companion.py --dry-run
+python3 experiments/launch_companion.py
+```
+
+Sous Windows, remplacer `python3` par `python`. Le script crée l'environnement
+privé hors Git, installe les dépendances manquantes et Chromium si nécessaire,
+génère le certificat et le jeton une seule fois, puis ouvre Amazon Music.
+Il ne s'exécute pas en root, ne touche ni au pare-feu, ni à HA, ni à Guardian
+et ne configure pas de démarrage automatique. Le mode par défaut écoute
+sur le poste uniquement ; pour un test HA, ajouter `--host IP_LOCALE_DE_MINI_ADRIA`
+avec l'adresse réelle, et vérifier la protection du réseau local. Pour préparer
+sans ouvrir Chromium, ajouter `--prepare-only` ; pour un redémarrage après
+connexion, reprendre exactement la même commande et le même profil
+(`--headless` est optionnel après authentification). Une erreur de certificat,
+de permissions ou de profil nécessite une vérification manuelle et ne provoque
+jamais le remplacement automatique de l'appairage.
+
+Le certificat et le jeton restent identiques aux relances. Ne jamais transmettre
+le contenu du jeton dans un chat. Il est à saisir directement dans HA une seule
+fois avec l'adresse et l'empreinte affichées. L'utilisateur se connecte lui-même
+à Amazon et traite les éventuelles demandes de sécurité. Ce n'est pas encore
+une preuve de session Amazon durable : seul le test réel pourra la fournir.
+
+## Préparation manuelle avancée sur Linux
 
 - Ne pas utiliser le profil Chrome personnel ; créer un profil dédié.
 - Exécuter le compagnon en utilisateur non-root, avec le sandbox Chromium actif.
