@@ -1,0 +1,25 @@
+# ADRIA Amazon Music Connect — préflight sécurité
+
+**Candidat diagnostic, PAS un connecteur Amazon fonctionnel.** Aucun compte,
+cookie ou trafic Amazon. Ne pas installer sur HA tant que la CI protégée échoue.
+
+Cette étape valide le prérequis indispensable : Chromium non-root, sandbox
+Chromium explicitement activé et vérifié via chrome://sandbox, session de
+test fictive conservée après redémarrage, sans privilège Docker, sans accès
+à HA, Guardian, Frigate ou à leurs volumes. Le test CI utilise le réseau Docker
+désactivé, 768 Mio, 0,5 cœur et 128 PID. L'interface diagnostic passe par
+Ingress exclusivement, réservée au réseau de l'Ingress, sans port publié.
+L'app est en démarrage manuel et ne démarre le navigateur que pendant le test
+si le serveur dispose d'au moins 2 Gio de mémoire disponible, 4 Gio de disque
+et une charge moyenne inférieure ou égale à 65 % du nombre de cœurs. Ces
+seuils sont des garde-fous, pas une limite cgroup garantie par Supervisor.
+
+**Si la CI échoue : ne pas désactiver le sandbox, AppArmor, le mode protégé
+ou Guardian ; ne pas ajouter SYS_ADMIN.**
+
+Étape suivante seulement après réussite : interface de connexion interactive
+admin et authentification additionnelle, navigateur à la demande dans
+un profil privé, transport HTTPS appairé avec six opérations de lecture,
+arrêt automatique et contrôle de ressources. Tester l'API sur données
+fictives, puis sur le vrai compte par une connexion humaine, et mesurer
+Frigate avant/après. Aucune migration de l'intégration existante à ce stade.
