@@ -23,3 +23,14 @@ un profil privé, transport HTTPS appairé avec six opérations de lecture,
 arrêt automatique et contrôle de ressources. Tester l'API sur données
 fictives, puis sur le vrai compte par une connexion humaine, et mesurer
 Frigate avant/après. Aucune migration de l'intégration existante à ce stade.
+
+## Piste Firefox
+
+Le premier test Chromium a confirmé un blocage du sandbox au niveau du moteur
+de conteneur après correction des dépendances. Une variante de test Firefox
+est ajoutée à la CI, toujours sans privilège ni réseau externe. Elle exige le
+sandbox de contenu par défaut (niveau effectif au moins égal au niveau
+configuré, lui-même au moins 5) et seccomp-BPF. Aucun réglage de sécurité Firefox
+n'est désactivé. Un résultat positif serait seulement une piste, nécessitant
+une validation spécifique des protections du navigateur, de l'interface et
+du compte sur le HA réel avant production.

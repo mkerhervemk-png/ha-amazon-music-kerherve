@@ -44,3 +44,16 @@ class ProtectedPreflightTests(unittest.TestCase):
         docker = (src.parent / "Dockerfile").read_text()
         self.assertIn("USER 10001:10001", docker)
         self.assertNotIn("--no-sandbox", docker)
+
+
+class FirefoxPreflightTests(unittest.TestCase):
+    def test_requires_default_effective_sandbox(self):
+        spec = importlib.util.spec_from_file_location("firefox_preflight", src.parent / "firefox_preflight.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        good = ("Seccomp-BPF (System Call Filtering) true Content Process Sandboxing true "
+                "Content Process Sandbox Level 6 Effective Content Process Sandbox Level 6")
+        self.assertTrue(mod.sandbox_flags(good))
+        self.assertFalse(mod.sandbox_flags(good.replace("Effective Content Process Sandbox Level 6", "Effective Content Process Sandbox Level 4")))
+        self.assertFalse(mod.sandbox_flags(good.replace("Filtering) true", "Filtering) false")))
+        self.assertFalse(mod.sandbox_flags(good.replace("Sandbox Level 6", "Sandbox Level 0")))

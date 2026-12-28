@@ -23,3 +23,13 @@ jobs:
         run: >
           docker run --rm --network none --memory 768m --cpus 0.5
           --pids-limit 128 adria-connect:preflight --probe
+  firefox-alternative:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --file adria_amazon_music_connect/Dockerfile.firefox --tag adria-firefox:preflight adria_amazon_music_connect
+      - name: Protected Firefox default sandbox and synthetic profile (no external network)
+        run: >
+          docker run --rm --network none --memory 768m --cpus 0.5
+          --pids-limit 128 adria-firefox:preflight
