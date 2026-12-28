@@ -2,36 +2,49 @@
   "config": {
     "step": {
       "user": {
-        "title": "Amazon Music",
-        "description": "Collez la ligne « cookie » d'une requête de music.amazon.fr (outils de développement, onglet Réseau, requête config.json ou gql, en-têtes de requête). Les jetons CSRF sont récupérés automatiquement.",
+        "title": "Amazon Music connection",
+        "description": "Cookies: paste the session as before. Browser (experimental, read-only): sign in directly on your dedicated local browser, then enter the HTTPS origin, pairing token and certificate SHA-256. For an existing browser pairing leave all three fields blank to reuse it.",
         "data": {
-          "cookies": "Cookies Amazon (ligne cookie complète)"
+          "cookies": "Cookies Amazon (ligne cookie complète)",
+          "auth_mode": "Authentication mode",
+          "bridge_url": "Local HTTPS companion URL",
+          "bridge_token": "Pairing token (not Amazon credentials)",
+          "bridge_fingerprint": "TLS certificate SHA-256"
         }
       },
       "reauth_confirm": {
-        "title": "Session Amazon Music expirée",
-        "description": "Collez la ligne « cookie » d'une requête de music.amazon.fr (outils de développement, onglet Réseau, requête config.json ou gql, en-têtes de requête). Les jetons CSRF sont récupérés automatiquement.",
+        "title": "Amazon Music connection",
+        "description": "Cookies: paste the session as before. Browser (experimental, read-only): sign in directly on your dedicated local browser, then enter the HTTPS origin, pairing token and certificate SHA-256. For an existing browser pairing leave all three fields blank to reuse it.",
         "data": {
-          "cookies": "Cookies Amazon (ligne cookie complète)"
+          "cookies": "Cookies Amazon (ligne cookie complète)",
+          "auth_mode": "Authentication mode",
+          "bridge_url": "Local HTTPS companion URL",
+          "bridge_token": "Pairing token (not Amazon credentials)",
+          "bridge_fingerprint": "TLS certificate SHA-256"
         }
       },
       "reconfigure": {
-        "title": "Remplacer les cookies Amazon Music",
-        "description": "Collez la ligne « cookie » d'une requête de music.amazon.fr (outils de développement, onglet Réseau, requête config.json ou gql, en-têtes de requête). Les jetons CSRF sont récupérés automatiquement.",
+        "title": "Amazon Music connection",
+        "description": "Cookies: paste the session as before. Browser (experimental, read-only): sign in directly on your dedicated local browser, then enter the HTTPS origin, pairing token and certificate SHA-256. For an existing browser pairing leave all three fields blank to reuse it.",
         "data": {
-          "cookies": "Cookies Amazon (ligne cookie complète)"
+          "cookies": "Cookies Amazon (ligne cookie complète)",
+          "auth_mode": "Authentication mode",
+          "bridge_url": "Local HTTPS companion URL",
+          "bridge_token": "Pairing token (not Amazon credentials)",
+          "bridge_fingerprint": "TLS certificate SHA-256"
         }
       }
     },
     "error": {
       "invalid_auth": "Compte non reconnu : cookies incomplets ou session Amazon expirée.",
       "cannot_connect": "Connexion à Amazon Music impossible.",
-      "wrong_account": "Ces cookies appartiennent à un autre compte Amazon."
+      "wrong_account": "Ces cookies appartiennent à un autre compte Amazon.",
+      "bridge_config": "Invalid or incomplete HTTPS pairing configuration."
     },
     "abort": {
       "already_configured": "Ce compte est déjà configuré.",
-      "reauth_successful": "Cookies remplacés, intégration rechargée.",
-      "reconfigure_successful": "Cookies remplacés, intégration rechargée."
+      "reauth_successful": "Connection updated and integration reloaded.",
+      "reconfigure_successful": "Connection updated and integration reloaded."
     }
   }
 }
