@@ -1,0 +1,47 @@
+name: HA Connect protected container preflight
+on:
+  pull_request:
+    paths:
+      - 'adria_amazon_music_connect/**'
+      - 'repository.yaml'
+      - 'tests/test_ha_connect_preflight.py'
+      - '.github/workflows/ha-connect-preflight.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ha-connect-preflight-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  protected-container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag adria-connect:preflight adria_amazon_music_connect
+      - name: Protected sandbox and synthetic profile (no external network)
+        run: |
+          trap 'docker rm -f adria-connect-preflight >/dev/null 2>&1 || true' EXIT
+          docker run --name adria-connect-preflight --network none --memory 768m --cpus 0.5 \
+            --pids-limit 128 adria-connect:preflight --probe --diagnostics || {
+              result=$?
+              docker inspect --format 'exit={{.State.ExitCode}} oom_killed={{.State.OOMKilled}}' adria-connect-preflight || true
+              exit "$result"
+            }
+  firefox-alternative:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --file adria_amazon_music_connect/Dockerfile.firefox --tag adria-firefox:preflight adria_amazon_music_connect
+      - name: Protected Firefox default sandbox and synthetic profile (no external network)
+        run: |
+          # Limit visible CPUs as well as CPU time so Firefox sizes its thread pools accordingly.
+          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
+          trap 'docker rm -f adria-firefox-preflight >/dev/null 2>&1 || true' EXIT
+          docker run --name adria-firefox-preflight --network none --memory 768m --cpus 0.5 \
+            --cpuset-cpus "$cpu" --pids-limit 128 adria-firefox:preflight --diagnostics || {
+              result=$?
+              docker inspect --format 'exit={{.State.ExitCode}} oom_killed={{.State.OOMKilled}}' adria-firefox-preflight || true
+              exit "$result"
+            }

@@ -1,0 +1,26 @@
+name: ADRIA Amazon Music Connect — security preflight
+version: "0.8.0-rc2"
+slug: adria_amazon_music_connect
+description: "Experimental protected browser feasibility check only; no real Amazon account."
+arch:
+  - amd64
+startup: application
+boot: manual
+init: false
+ingress: true
+ingress_port: 8099
+panel_admin: true
+panel_icon: mdi:shield-check
+panel_title: Amazon Music Connect (test)
+apparmor: true
+host_network: false
+hassio_api: false
+homeassistant_api: false
+auth_api: false
+docker_api: false
+full_access: false
+map: []
+options: {}
+schema: {}
+backup_exclude:
+  - "private/*"
