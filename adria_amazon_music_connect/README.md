@@ -26,8 +26,6 @@ tué le conteneur faute de mémoire. Les journaux n’incluent aucune commande d
 lancement, aucun chemin de profil et aucune donnée de session.
 Firefox voit un seul cœur en CI pour limiter le nombre de threads qu’il crée.
 Son quota reste de 0,5 cœur et son plafond reste de 128 tâches.
-Les processus de contenu démarrent à la demande. Le test exige toujours le
-niveau de sandbox par défaut et seccomp-BPF.
 
 Étape suivante seulement après réussite : interface de connexion interactive
 admin et authentification additionnelle, navigateur à la demande dans

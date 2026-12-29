@@ -56,8 +56,6 @@ async def probe(*, diagnostics: bool = False) -> str:
                     try:
                         context = await pw.firefox.launch_persistent_context(
                             directory, headless=True, accept_downloads=False, timeout=30_000,
-                            # Start content processes on demand within the existing task quota.
-                            firefox_user_prefs={"dom.ipc.processPrelaunch.enabled": False},
                         )
                     except Exception as error:
                         if diagnostics:
