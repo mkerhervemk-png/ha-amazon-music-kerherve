@@ -36,9 +36,11 @@ jobs:
       - run: docker build --file adria_amazon_music_connect/Dockerfile.firefox --tag adria-firefox:preflight adria_amazon_music_connect
       - name: Protected Firefox default sandbox and synthetic profile (no external network)
         run: |
+          # Limit visible CPUs as well as CPU time so Firefox sizes its thread pools accordingly.
+          cpu=$(python3 -c 'import os; print(min(os.sched_getaffinity(0)))')
           trap 'docker rm -f adria-firefox-preflight >/dev/null 2>&1 || true' EXIT
           docker run --name adria-firefox-preflight --network none --memory 768m --cpus 0.5 \
-            --pids-limit 128 adria-firefox:preflight --diagnostics || {
+            --cpuset-cpus "$cpu" --pids-limit 128 adria-firefox:preflight --diagnostics || {
               result=$?
               docker inspect --format 'exit={{.State.ExitCode}} oom_killed={{.State.OOMKilled}}' adria-firefox-preflight || true
               exit "$result"

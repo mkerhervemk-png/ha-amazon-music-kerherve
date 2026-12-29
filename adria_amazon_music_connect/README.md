@@ -24,6 +24,8 @@ du navigateur après chacun des deux démarrages du profil fictif. Le mode
 les compteurs de ressources disponibles. Docker indique aussi si le noyau a
 tué le conteneur faute de mémoire. Les journaux n’incluent aucune commande de
 lancement, aucun chemin de profil et aucune donnée de session.
+Firefox voit un seul cœur en CI pour limiter le nombre de threads qu’il crée.
+Son quota reste de 0,5 cœur et son plafond reste de 128 tâches.
 
 Étape suivante seulement après réussite : interface de connexion interactive
 admin et authentification additionnelle, navigateur à la demande dans
