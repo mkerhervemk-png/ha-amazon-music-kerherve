@@ -17,6 +17,14 @@ seuils sont des garde-fous, pas une limite cgroup garantie par Supervisor.
 **Si la CI échoue : ne pas désactiver le sandbox, AppArmor, le mode protégé
 ou Guardian ; ne pas ajouter SYS_ADMIN.**
 
+La CI épingle la version de Playwright et utilise ses binaires Chromium et
+Firefox sur Ubuntu 24.04. Elle vérifie la session en naviguant depuis la page
+du navigateur après chacun des deux démarrages du profil fictif. Le mode
+`--diagnostics` consigne uniquement l’étape, des codes d’erreur prédéfinis et
+les compteurs de ressources disponibles. Docker indique aussi si le noyau a
+tué le conteneur faute de mémoire. Les journaux n’incluent aucune commande de
+lancement, aucun chemin de profil et aucune donnée de session.
+
 Étape suivante seulement après réussite : interface de connexion interactive
 admin et authentification additionnelle, navigateur à la demande dans
 un profil privé, transport HTTPS appairé avec six opérations de lecture,

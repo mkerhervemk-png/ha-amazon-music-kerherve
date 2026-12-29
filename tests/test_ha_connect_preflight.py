@@ -1,13 +1,13 @@
 """Test the launch gates and the app's non-privileged manifest offline."""
-import importlib.util
 import pathlib
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+
+from adria_amazon_music_connect import diagnostics, firefox_preflight, preflight
 
 root = pathlib.Path(__file__).resolve().parents[1]
-src = root / "adria_amazon_music_connect" / "preflight.py"
-spec = importlib.util.spec_from_file_location("preflight", src)
-preflight = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(preflight)
+app = root / "adria_amazon_music_connect"
 
 
 class ProtectedPreflightTests(unittest.TestCase):
@@ -34,26 +34,58 @@ class ProtectedPreflightTests(unittest.TestCase):
         self.assertFalse(preflight.trusted_ingress(None))
 
     def test_manifest_has_no_escalation_or_host_port(self):
-        text = (src.parent / "config.yaml").read_text()
+        text = (app / "config.yaml").read_text()
         for line in ("boot: manual", "apparmor: true", "full_access: false", "docker_api: false",
                      "host_network: false", "hassio_api: false", "homeassistant_api: false",
                      "panel_admin: true", "map: []"):
             self.assertIn(line, text)
         for key in ("privileged:", "ports:", "host_pid:", "host_ipc:", "devices:"):
             self.assertNotIn(key, text)
-        docker = (src.parent / "Dockerfile").read_text()
-        self.assertIn("USER 10001:10001", docker)
-        self.assertNotIn("--no-sandbox", docker)
+        for filename in ("Dockerfile", "Dockerfile.firefox"):
+            docker = (app / filename).read_text()
+            self.assertIn("USER 10001:10001", docker)
+            self.assertNotIn("--no-sandbox", docker)
 
 
 class FirefoxPreflightTests(unittest.TestCase):
     def test_requires_default_effective_sandbox(self):
-        spec = importlib.util.spec_from_file_location("firefox_preflight", src.parent / "firefox_preflight.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
         good = ("Seccomp-BPF (System Call Filtering) true Content Process Sandboxing true "
                 "Content Process Sandbox Level 6 Effective Content Process Sandbox Level 6")
-        self.assertTrue(mod.sandbox_flags(good))
-        self.assertFalse(mod.sandbox_flags(good.replace("Effective Content Process Sandbox Level 6", "Effective Content Process Sandbox Level 4")))
-        self.assertFalse(mod.sandbox_flags(good.replace("Filtering) true", "Filtering) false")))
-        self.assertFalse(mod.sandbox_flags(good.replace("Sandbox Level 6", "Sandbox Level 0")))
+        self.assertTrue(firefox_preflight.sandbox_flags(good))
+        self.assertFalse(firefox_preflight.sandbox_flags(
+            good.replace("Effective Content Process Sandbox Level 6", "Effective Content Process Sandbox Level 4")
+        ))
+        self.assertFalse(firefox_preflight.sandbox_flags(good.replace("Filtering) true", "Filtering) false")))
+        self.assertFalse(firefox_preflight.sandbox_flags(good.replace("Sandbox Level 6", "Sandbox Level 0")))
+
+
+class LaunchDiagnosticsTests(unittest.TestCase):
+    def test_namespace_refusal_preserves_both_observations(self):
+        error = RuntimeError("Sandbox: CanCreateUserNamespace() clone() failure: EPERM")
+        self.assertEqual(diagnostics.failure_codes(error), ("NAMESPACE_SETUP_FAILED", "PERMISSION_DENIED"))
+        self.assertEqual(
+            diagnostics.failure_codes(PermissionError("profile directory: Permission denied")),
+            ("PERMISSION_DENIED",),
+        )
+
+    def test_distinguishes_launch_failures(self):
+        for error, expected in (
+            (RuntimeError("error while loading shared libraries: libatomic.so.1"), "DEPENDENCY_MISSING"),
+            (RuntimeError("profile is in use"), "PROFILE_IN_USE"),
+            (RuntimeError("pthread_create: Resource temporarily unavailable"), "RESOURCE_UNAVAILABLE"),
+            (RuntimeError("process did exit: exitCode=null, signal=SIGSEGV"), "SIGSEGV"),
+            (TimeoutError(), "TIMEOUT"),
+            (RuntimeError("unrecognized failure"), "UNCLASSIFIED"),
+        ):
+            with self.subTest(expected=expected):
+                self.assertEqual(diagnostics.failure_codes(error), (expected,))
+
+    def test_diagnostics_do_not_emit_exception_text(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            diagnostics.report_failure(
+                "firefox", "launch_1", RuntimeError("signal=SIGSYS /private/profile?token=synthetic-secret")
+            )
+        self.assertIn("firefox stage=launch_1 evidence=SIGSYS", output.getvalue())
+        self.assertNotIn("synthetic-secret", output.getvalue())
+        self.assertNotIn("/private/profile", output.getvalue())
